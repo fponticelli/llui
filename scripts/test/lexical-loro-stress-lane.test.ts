@@ -66,4 +66,19 @@ describe('@llui/lexical-loro test lanes', () => {
     expect(workflow).toContain('run: pnpm --filter @llui/lexical-loro test:stress')
     expect(workflow).not.toContain('continue-on-error: true')
   })
+
+  it('skips a scheduled run only through the fail-open nightly gate', () => {
+    const workflow = readFileSync(
+      resolve(root, '.github/workflows/lexical-loro-stress.yml'),
+      'utf8',
+    )
+
+    // The gate only ever looks at the schedule; a manual dispatch always runs.
+    expect(workflow).toMatch(/^ {2}nightly-gate:\n {4}if: github\.event_name == 'schedule'$/m)
+    expect(workflow).toContain('scripts/lib/nightly-gate.mjs')
+    // A skipped or failed gate must mean "run": `!= 'false'`, never `== 'true'`.
+    expect(workflow).toMatch(
+      /^ {2}stress:\n {4}needs: nightly-gate\n(?: {4}#.*\n)* {4}if: \$\{\{ !cancelled\(\) && needs\.nightly-gate\.outputs\.run != 'false' \}\}$/m,
+    )
+  })
 })

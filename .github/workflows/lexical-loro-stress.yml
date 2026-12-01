@@ -17,7 +17,33 @@ env:
   DO_NOT_TRACK: '1'
 
 jobs:
+  # Skips the scheduled run when main's HEAD is the exact commit an earlier run already passed:
+  # the suite is deterministic (fixed seed, frozen lockfile), so a re-run proves nothing new.
+  # Fail-open: a skipped or failed gate means `stress` runs. Logic + tests:
+  # scripts/lib/nightly-gate.mjs, scripts/test/nightly-gate.test.ts.
+  nightly-gate:
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      run: ${{ steps.gate.outputs.run }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - id: gate
+        uses: actions/github-script@v9
+        with:
+          script: |
+            const { main } = await import(`${process.env.GITHUB_WORKSPACE}/scripts/lib/nightly-gate.mjs`)
+            await main({ github, context, core })
+
   stress:
+    needs: nightly-gate
+    # `!cancelled()` because a skipped `needs` job would otherwise skip this one on dispatch.
+    if: ${{ !cancelled() && needs.nightly-gate.outputs.run != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
