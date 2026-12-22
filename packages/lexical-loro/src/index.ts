@@ -21,9 +21,8 @@
  *
  * DOCUMENT SYNC plus LOCAL-ONLY UNDO. Undo is owned by this binding
  * (`LoroCollab.externalUndo`), so a host MUST disable `@lexical/history` —
- * `lexicalForeign` does that automatically once `externalUndo` is passed. Still
- * out of scope: presence and remote cursors (additive, over Loro's
- * `EphemeralStore`), and text-node `style` / `mode` / `detail` — the run model
+ * `lexicalForeign` does that automatically once `externalUndo` is passed. Use registerLoroPresence for remote carets.
+ * Out of scope: text-node `style` / `mode` / `detail` — the run model
  * is `{text, format}`.
  *
  * ── Echo suppression ───────────────────────────────────────────────────────
@@ -175,3 +174,10 @@ export {
   type TargetChild,
 } from './agent-write.js'
 export { captureTextRange, resolveTextRange, type SerializedTextRange } from './range.js'
+export {
+  $captureCaret,
+  $resolveCaret,
+  registerLoroPresence,
+  type RemoteCaret,
+  type RelativeCaret,
+} from './presence.js'

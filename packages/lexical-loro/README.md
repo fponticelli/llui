@@ -3,7 +3,7 @@
 Loro CRDT binding for the LLui ↔ Lexical editor.
 
 > **Status: document sync, both directions, plus peer-scoped CRDT undo — usable
-> end to end.** No presence and no remote cursors yet. Transport is yours to
+> end to end.** Optional relative remote carets. Transport is yours to
 > supply. See [Scope](#scope).
 
 ## Usage
@@ -233,8 +233,13 @@ Keep application-specific lineage and reattachment decisions in the host.
 
 ## Scope
 
-- **Document sync + peer-scoped undo.** No presence or remote cursors yet —
-  Loro's `EphemeralStore` makes those additive, later work.
+- **Remote carets.** After mounting the editor and registering the binding, call
+  `registerLoroPresence(editor, binding, publish)`. Send the relative caret or
+  null through an authenticated ephemeral channel. Pass current peers to
+  `setPeers([{ id, name, caret }])` and call `dispose()` before editor teardown.
+  Plain text runs span formatting boundaries. Empty blocks use their element
+  identity. Unsupported selections and missing anchors have no marker. Hosts
+  own peer identity, expiry and transport. No selection text is transmitted.
 - **Undo is CRDT-aware and LOCAL-ONLY** (`src/undo.ts`, exposed as
   `LoroCollab.externalUndo`). It is built on Loro's `UndoManager`, which is
   bound to this peer's PeerID. Passing `externalUndo` makes `lexicalForeign`

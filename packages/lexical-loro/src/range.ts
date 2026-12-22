@@ -113,6 +113,7 @@ function locate(doc: LoroDoc, text: LoroText, cursor: Cursor): number | null {
 export function resolveTextRange(
   doc: LoroDoc,
   range: SerializedTextRange,
+  expectedContainer?: LoroText['id'],
 ): { from: number; to: number } | null {
   if (range?.version !== 1) return null
   const start = decode(range.start)
@@ -120,6 +121,7 @@ export function resolveTextRange(
   const end = decode(range.end)
   try {
     if (!end || start.containerId() !== end.containerId()) return null
+    if (expectedContainer !== undefined && start.containerId() !== expectedContainer) return null
     const text = doc.getContainerById(start.containerId())
     if (!(text instanceof LoroText) || text.isDeleted()) return null
     const from = locate(doc, text, start)
