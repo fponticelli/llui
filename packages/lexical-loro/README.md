@@ -224,16 +224,20 @@ answer. `test/agent-write.test.ts` pins both the improvement and this residual.
   Loro's `EphemeralStore` makes those additive, later work.
 - **Undo is CRDT-aware and LOCAL-ONLY** (`src/undo.ts`, exposed as
   `LoroCollab.externalUndo`). It is built on Loro's `UndoManager`, which is
-  operation-based and bound to this peer's PeerID: undo reverts exactly the local
-  user's own last change and **never** a peer's concurrent edit. That is why a
-  host must let the editor turn `@lexical/history` off — `lexicalForeign` does so
-  automatically the moment `externalUndo` is passed, so the snapshot-based local
-  stack (which would rewind remote work for everyone) can never run alongside it.
-  A same-parent block move undoes to its previous fractional index; a text edit,
-  insert, delete and format change each undo to exactly their prior state.
-  `test/undo.test.ts` pins all of it, including the local-scope property.
-  `test/harden.test.ts` keeps a contrast test showing why the built-in snapshot
-  history — deliberately NOT used here — is not collaboration-safe.
+  bound to this peer's PeerID. Passing `externalUndo` makes `lexicalForeign`
+  disable the snapshot-based `@lexical/history` stack. See `test/undo.test.ts`
+  and `test/harden.test.ts` for the difference between these histories.
+- **Undoing a block creation removes the entire block**, even if another peer
+  has edited it. A concurrent deletion or cross-parent move can also hide a late
+  edit. An application ID stored on the block survives a move but cannot carry
+  edits between the old and new Loro containers.
+- **Historical inspection** is possible when the host saves the author's
+  `doc.frontiers()` at edit time and retains full history. After loading a full
+  checkpoint that includes the edit, use `doc.forkAt(savedFrontiers)` and bind
+  a separate editor to inspect the author's version. See
+  `test/structural-history.test.ts` for all three cases. Preserve a recoverable
+  copy before pruning history. Conflict detection and restoration are up to
+  the host.
 
 - **Text-node `style`, `mode` and `detail` are not represented**; the run model
   is `{ text, format }`.
