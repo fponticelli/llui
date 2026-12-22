@@ -218,6 +218,19 @@ position proximity is only a guess — the trailing carrier is dropped regardles
 intent. `NodeKey` identity, unavailable on the agent path, is the only complete
 answer. `test/agent-write.test.ts` pins both the improvement and this residual.
 
+## Persistent text ranges
+
+Call `captureTextRange(text, from, to)` with a nonempty UTF-16 interval in
+one attached LoroText. Save the resulting JSON with the document identity,
+block identity and original selection. Call `resolveTextRange(doc, range)`
+on a synchronized replica. The result excludes insertions at either edge
+and includes interior edits. Check the current contents before replacing text.
+
+A missing endpoint returns `null`. A split or join that recreates an endpoint
+can detach the range even if the words still look identical. After history
+compaction, resolution scans the visible text for both character identities.
+Keep application-specific lineage and reattachment decisions in the host.
+
 ## Scope
 
 - **Document sync + peer-scoped undo.** No presence or remote cursors yet —

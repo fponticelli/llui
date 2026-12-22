@@ -45,8 +45,7 @@ const collab = loroCollab({
 lexicalForeign({
   // Loro owns document convergence; Lexical's own boot-time seeding must not race it.
   seedMode: 'deferred',
-  // Undo stays Lexical's LOCAL history — see the scope note below. Do NOT set false.
-  history: true,
+  externalUndo: collab.externalUndo,
   register: collab.register,
 })
 ```
@@ -65,20 +64,24 @@ unsynced document looks empty, and seeding one races the content about to arrive
 
 ## Scope (v1)
 
-**Document sync only.** No presence, no remote cursors, and no CRDT-aware undo.
-Text-node `style`, `mode` and `detail` are not represented; the run model is
-`{ text, format }`. Presence over Loro's `EphemeralStore` is additive, later work.
+The binding provides document sync and peer-scoped undo. Register both
+`collab.register` and `collab.externalUndo` so local snapshot history stays
+disabled. Undoing a block creation can hide another peer's edits inside it.
+Presence and remote cursors are outside this binding. Text-node `style`,
+`mode` and `detail` are not represented.
 
-**Undo is Lexical's local history, and it is not collaboration-safe.** A host
-**must not** disable it for this binding — that leaves the user with no undo at
-all. But note the sharper limit: `@lexical/history` has no notion of a
-collaboration tag, so an inbound remote edit is recorded as though the local user
-made it. **Undoing after a remote edit re-applies a snapshot predating that edit
-and removes the remote block for every peer.** The document stays convergent and
-well-formed, but the outcome is not what the user asked for. Tagging cannot fix
-it — the defect is snapshot-vs-operation — so the fix is a CRDT-aware
-`UndoManager`, at which point `LoroCollab.externalUndo` becomes its registration
-hook and hosts need no change.
+## Persistent text ranges
+
+Call `captureTextRange(text, from, to)` with a nonempty UTF-16 interval in
+one attached LoroText. Save the resulting JSON with the document identity,
+block identity and original selection. Call `resolveTextRange(doc, range)`
+on a synchronized replica. The result excludes insertions at either edge
+and includes interior edits. Check the current contents before replacing text.
+
+A missing endpoint returns `null`. A split or join that recreates an endpoint
+can detach the range even if the words still look identical. After history
+compaction, resolution scans the visible text for both character identities.
+Keep application-specific lineage and reattachment decisions in the host.
 
 ## How sibling order works: fractional indexing
 
@@ -330,6 +333,16 @@ event without tracking whether it already ran.
 
 ```typescript
 function bootstrapDocument(target: BootstrapTarget): BootstrapOutcome
+```
+
+### `captureTextRange()`
+
+Capture a nonempty UTF-16 interval [from, to) in one attached LoroText.
+Pin both ends inside the selection so insertions at either edge stay outside.
+Returns null for invalid offsets, including boundaries inside surrogate pairs.
+
+```typescript
+function captureTextRange(text: LoroText, from: number, to: number): SerializedTextRange | null
 ```
 
 ### `childCount()`
@@ -702,6 +715,19 @@ document.
 
 ```typescript
 function registerLoroUndo(options: LoroUndoOptions, editor: LexicalEditor): () => void
+```
+
+### `resolveTextRange()`
+
+Resolve a captured interval in a synchronized document. Missing, deleted or
+reversed endpoints return null. Interior changes remain inside the range.
+Hosts should verify the current contents before applying any replacement.
+
+```typescript
+function resolveTextRange(
+  doc: LoroDoc,
+  range: SerializedTextRange,
+): { from: number; to: number } | null
 ```
 
 ### `runsFromDelta()`
@@ -1177,6 +1203,18 @@ export interface OutboundTarget {
   readonly origin?: string
   /** Tags that suppress the sync. Defaults to {@link OUTBOUND_SKIP_TAGS}. */
   readonly skipTags?: readonly string[]
+}
+```
+
+### `SerializedTextRange`
+
+JSON-safe cursor bytes bound to the first and last selected characters.
+
+```typescript
+export interface SerializedTextRange {
+  readonly version: 1
+  readonly start: readonly number[]
+  readonly end: readonly number[]
 }
 ```
 
