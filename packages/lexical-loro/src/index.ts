@@ -173,7 +173,14 @@ export {
   type TargetText,
   type TargetChild,
 } from './agent-write.js'
-export { captureTextRange, resolveTextRange, type SerializedTextRange } from './range.js'
+export {
+  captureTextMove,
+  resolveMovedTextRange,
+  type TextMove,
+  captureTextRange,
+  resolveTextRange,
+  type SerializedTextRange,
+} from './range.js'
 export {
   $captureCaret,
   $resolveCaret,

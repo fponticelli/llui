@@ -133,3 +133,139 @@ export function resolveTextRange(
     end?.free()
   }
 }
+
+type Identity = { peer: string; counter: number }
+interface MoveSpan {
+  source: Identity
+  target: Identity
+  length: number
+}
+/** Compact operation identities for a host-verified transfer of unchanged text. */
+export interface TextMove {
+  readonly source: string
+  readonly target: string
+  readonly spans: readonly MoveSpan[]
+}
+
+function identity(text: LoroText, index: number) {
+  const cursor = cursorAt(text, index)
+  try {
+    return cursor?.pos()
+  } finally {
+    cursor?.free()
+  }
+}
+/** Offsets and length are UTF-16. Use the source before the move and the target after it.
+ * Call only for a known move, never to infer one from a matching substring. */
+export function captureTextMove(
+  source: LoroText,
+  from: number,
+  target: LoroText,
+  to: number,
+  length: number,
+): TextMove | null {
+  if (
+    ![from, to, length].every(Number.isSafeInteger) ||
+    from < 0 ||
+    to < 0 ||
+    length < 1 ||
+    !source.isAttached() ||
+    !target.isAttached() ||
+    source.isDeleted() ||
+    target.isDeleted() ||
+    source.id === target.id ||
+    from + length > source.length ||
+    to + length > target.length
+  )
+    return null
+  const value = source.toString().slice(from, from + length)
+  if (value !== target.toString().slice(to, to + length)) return null
+  const spans: MoveSpan[] = []
+  let offset = 0
+  for (const char of value) {
+    if (char.length === 1 && /[\uD800-\uDFFF]/.test(char)) return null
+    const a = identity(source, from + offset),
+      b = identity(target, to + offset)
+    if (!a || !b) return null
+    const span = spans.at(-1)
+    if (
+      span &&
+      span.source.peer === a.peer &&
+      span.target.peer === b.peer &&
+      span.source.counter + span.length === a.counter &&
+      span.target.counter + span.length === b.counter
+    )
+      span.length++
+    else spans.push({ source: a, target: b, length: 1 })
+    offset += char.length
+  }
+  return { source: source.id, target: target.id, spans }
+}
+function translate(id: Identity, move: TextMove): Identity | null {
+  for (const span of move.spans) {
+    const offset = id.counter - span.source.counter
+    if (span.source.peer === id.peer && offset >= 0 && offset < span.length)
+      return { peer: span.target.peer, counter: span.target.counter + offset }
+  }
+  return null
+}
+/** Follow a unique chain of explicit text moves. The host supplies only current,
+ * visible carriers. Missing endpoints, divergent moves and cycles fail closed. */
+export function resolveMovedTextRange(
+  range: SerializedTextRange,
+  moves: readonly TextMove[],
+  visible: readonly LoroText[],
+) {
+  if (range?.version !== 1 || !moves.length) return null
+  const start = decode(range.start),
+    end = decode(range.end)
+  try {
+    if (
+      !start ||
+      !end ||
+      start.side() !== 0 ||
+      end.side() !== 0 ||
+      start.containerId() !== end.containerId()
+    )
+      return null
+    let container: string = start.containerId()
+    const head = start.pos(),
+      tail = end.pos()
+    if (!head || !tail) return null
+    let first: Identity = head,
+      last: Identity = tail
+    const seen = new Set<TextMove>()
+    while (true) {
+      let match: { move: TextMove; a: Identity; b: Identity } | undefined
+      for (const move of moves) {
+        if (move.source !== container) continue
+        const a = translate(first, move),
+          b = translate(last, move)
+        if (!a && !b) continue
+        if (!a || !b || match || seen.has(move)) return null
+        match = { move, a, b }
+      }
+      if (!match) break
+      seen.add(match.move)
+      first = match.a
+      last = match.b
+      container = match.move.target
+    }
+    if (!seen.size) return null
+    const text = visible.find((t) => t.id === container)
+    if (!text || text.isDeleted()) return null
+    let offset = 0,
+      from = -1
+    for (const char of text.toString()) {
+      const id = identity(text, offset)
+      if (id?.peer === first.peer && id.counter === first.counter) from = offset
+      offset += char.length
+      if (id?.peer === last.peer && id.counter === last.counter)
+        return from < 0 ? null : { container: text.id, from, to: offset }
+    }
+    return null
+  } finally {
+    start?.free()
+    end?.free()
+  }
+}

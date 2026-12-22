@@ -340,3 +340,15 @@ declare const deserialize: (editor: LexicalEditor, value: string) => void
 
 declare const readonly: Signal<boolean>
 -->
+
+### Following a split or join
+
+For a verified move between text containers, call
+`captureTextMove(before, from, after, to, length)` with the old and new text
+carriers and UTF-16 offsets. Persist the returned identity spans with the
+host's structural history. Only record moves the editor performed explicitly.
+If ordinary resolution fails, `resolveMovedTextRange(range, moves, visible)`
+can follow both endpoints into a currently visible text carrier, including
+after shallow compaction. Check the destination block and compare the current
+text with the original before acting. Competing paths and missing endpoints
+return `null`.

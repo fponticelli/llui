@@ -1,6 +1,13 @@
 import { LoroDoc, LoroText } from 'loro-crdt'
 import { expect, it, afterEach } from 'vitest'
-import { captureTextRange, resolveTextRange, initDoc, LORO_TEXT_FORMATS } from '../src/index.js'
+import {
+  captureTextMove,
+  resolveMovedTextRange,
+  captureTextRange,
+  resolveTextRange,
+  initDoc,
+  LORO_TEXT_FORMATS,
+} from '../src/index.js'
 import { appendElement, appendText, moveChild, removeChildAt } from './children.js'
 
 const docs: LoroDoc[] = []
@@ -106,4 +113,57 @@ it('rejects invalid offsets, detached text and bad or unrelated cursor pairs', (
   other.insert(0, 'a😀bc😀')
   doc.commit()
   expect(resolveTextRange(doc, { ...r, end: captureTextRange(other, 0, 7)!.end })).toBeNull()
+})
+
+it('follows explicit split and join identities through compaction, never a pasted copy', () => {
+  const doc = fresh()
+  const a = doc.getText('a'),
+    b = doc.getText('b'),
+    c = doc.getText('c')
+  a.insert(0, 'x😀word word')
+  doc.commit()
+  const range = captureTextRange(a, 3, 7)!
+  b.insert(0, '😀word word')
+  const split = captureTextMove(a, 1, b, 0, 11)!
+  expect(split.spans.length).toBe(1)
+  expect(captureTextMove(a, 0, b, 0, 4)).toBeNull()
+  a.delete(1, 11)
+  c.insert(0, '😀word word')
+  doc.commit()
+  expect(resolveMovedTextRange(range, [split], [c])).toBeNull()
+  expect(resolveMovedTextRange(range, [split], [b, c])).toMatchObject({
+    container: b.id,
+    from: 2,
+    to: 6,
+  })
+  a.insert(1, b.toString())
+  const join = captureTextMove(b, 0, a, 1, 11)!
+  b.delete(0, 11)
+  a.insert(4, '!')
+  doc.commit()
+  const next = fresh()
+  next.import(doc.export({ mode: 'shallow-snapshot', frontiers: doc.frontiers() }))
+  const live = next.getText('a')
+  expect(resolveMovedTextRange(range, [join, split], [live])).toEqual({
+    container: a.id,
+    from: 3,
+    to: 8,
+  })
+  live.delete(3, 5)
+  next.commit()
+  expect(resolveMovedTextRange(range, [split, join], [live])).toBeNull()
+})
+
+it('refuses competing destinations and Unicode boundaries inside a character', () => {
+  const doc = fresh()
+  const a = doc.getText('a'),
+    b = doc.getText('b'),
+    c = doc.getText('c')
+  for (const text of [a, b, c]) text.insert(0, '😀xx')
+  doc.commit()
+  const range = captureTextRange(a, 0, 2)!
+  expect(captureTextMove(a, 1, b, 1, 1)).toBeNull()
+  const moves = [captureTextMove(a, 0, b, 0, 4)!, captureTextMove(a, 0, c, 0, 4)!]
+  expect(resolveMovedTextRange(range, moves, [b, c])).toBeNull()
+  expect(resolveMovedTextRange(range, moves.slice(0, 1), [b])).toMatchObject({ from: 0, to: 2 })
 })
