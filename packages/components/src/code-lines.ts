@@ -23,14 +23,22 @@ export function toggleLines(lines: readonly number[], line: number, anchor?: num
   return [...values].sort((a, b) => a - b)
 }
 export function lineRanges(lines: readonly number[]): string {
-  const ranges: string[] = []
+  return highlightGroups(lines)
+    .map((group) => group.label)
+    .join(', ')
+}
+export function highlightGroups(
+  lines: readonly number[],
+): { start: number; end: number; label: string }[] {
+  const ranges = []
   const ordered = [...new Set(lines)].sort((a, b) => a - b)
   for (let i = 0; i < ordered.length; i++) {
     const start = ordered[i]!
     while (i + 1 < ordered.length && ordered[i + 1] === ordered[i]! + 1) i++
-    ranges.push(start === ordered[i] ? String(start) : start + '–' + ordered[i])
+    const end = ordered[i]!
+    ranges.push({ start, end, label: start === end ? String(start) : start + '–' + end })
   }
-  return ranges.join(', ')
+  return ranges
 }
 
 export interface CodeGutter {

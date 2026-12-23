@@ -1,5 +1,5 @@
 import { it, expect } from 'vitest'
-import { lineMap, toggleLines, lineRanges } from '../src/code-lines.js'
+import { lineMap, toggleLines, lineRanges, highlightGroups } from '../src/code-lines.js'
 it('tracks original lines through insertion, deletion and indentation', () => {
   expect(lineMap('a\nb\nc', 'a\nx\nb\nc')).toEqual([1, 3, 4])
   expect(lineMap('a\nb\nc', 'a\nc')).toEqual([1, 0, 2])
@@ -53,4 +53,10 @@ it('renders the line number and dispatches a shift-click with the block identity
   } finally {
     app.dispose()
   }
+})
+it('exposes numeric bounds for jumping to and removing a run', () => {
+  expect(highlightGroups([4, 2, 4, 3, 8])).toEqual([
+    { start: 2, end: 4, label: '2–4' },
+    { start: 8, end: 8, label: '8' },
+  ])
 })

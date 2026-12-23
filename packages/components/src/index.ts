@@ -11,6 +11,7 @@ export { icon, iconConfig, loadIcon, type IconData } from './icon.js'
 export {
   codeGutter,
   lineMap,
+  highlightGroups,
   lineRanges,
   toggleLines,
   type CodeGutter,
