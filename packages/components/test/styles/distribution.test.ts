@@ -32,6 +32,7 @@ const REGISTRY_TAILWIND_ENTRIES = ['tokens.css', 'tokens-dark.css'] as const
 const PUBLIC_STYLES = [
   ...BASELINE_MODULES,
   ...REGISTRY_TAILWIND_ENTRIES,
+  'code-gutter.css',
   'tailwind.css',
   'theme.css',
 ].sort()

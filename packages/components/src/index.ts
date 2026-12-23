@@ -8,3 +8,11 @@ export * from './utils/index.js'
 export * from './components/index.js'
 // Iconify glyphs as real <svg> elements (also at @llui/components/icon).
 export { icon, iconConfig, loadIcon, type IconData } from './icon.js'
+export {
+  codeGutter,
+  lineMap,
+  lineRanges,
+  toggleLines,
+  type CodeGutter,
+  type CodeAction,
+} from './code-lines.js'

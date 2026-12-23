@@ -333,6 +333,7 @@
     "./styles/tailwind.css": "./dist/styles/tailwind.css",
     "./styles/tokens.css": "./dist/styles/tokens.css",
     "./styles/tokens-dark.css": "./dist/styles/tokens-dark.css",
+    "./styles/code-gutter.css": "./dist/styles/code-gutter.css",
     "./styles/theme.css": "./dist/styles/theme.css",
     "./styles": {
       "types": "./dist/styles/index.d.ts",
