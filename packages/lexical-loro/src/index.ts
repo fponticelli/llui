@@ -142,6 +142,7 @@ export {
   DEFAULT_MERGE_INTERVAL,
   DEFAULT_MAX_UNDO_STEPS,
   registerLoroUndo,
+  withLoroUndoStep,
   type LoroUndoOptions,
 } from './undo.js'
 

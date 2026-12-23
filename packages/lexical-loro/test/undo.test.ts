@@ -12,7 +12,7 @@
  * keystroke would — never `manager.undo()` directly — so the command wiring is
  * under test alongside the algorithm.
  *
- * `mergeInterval: 0` throughout: Loro's default 1000 ms window would fold every
+ * `mergeInterval: 0` by default: Loro's default 1000 ms window would fold every
  * edit a synchronous test makes into ONE undo step, and a test that cannot say
  * "undo exactly the last thing" is not testing undo.
  */
@@ -37,18 +37,18 @@ import {
 } from 'lexical'
 import { $createHeadingNode, HeadingNode, QuoteNode } from '@lexical/rich-text'
 
-import { loroCollab, LORO_UNDO_ORIGIN, UNDO_ORIGINS } from '../src/index.js'
+import { withLoroUndoStep, loroCollab, LORO_UNDO_ORIGIN, UNDO_ORIGINS } from '../src/index.js'
 import { expectConverged, Network, type Peer } from './network.js'
 
 const NODES = [HeadingNode, QuoteNode]
 
 /** A network whose peers run the real binding AND its undo owner. */
-function undoNetwork(names?: readonly string[]): Network {
+function undoNetwork(names?: readonly string[], mergeInterval = 0): Network {
   return new Network({
     ...(names ? { names } : {}),
     nodes: NODES,
     bind: (editor, doc) => {
-      const collab = loroCollab({ doc, shouldBootstrap: false, undo: { mergeInterval: 0 } })
+      const collab = loroCollab({ doc, shouldBootstrap: false, undo: { mergeInterval } })
       const disposeSync = collab.register(editor)
       // Registration order mirrors `lexicalForeign`: `register` (which
       // bootstraps) first, then `externalUndo` — so the seed is never on the
@@ -626,4 +626,23 @@ describe('undo — bootstrap', () => {
 
     network.dispose()
   })
+})
+
+it('isolates consecutive commands while preserving typing groups on both sides', () => {
+  const network = undoNetwork(undefined, 60000)
+  const a = network.a
+  setParagraphs(a, ['a'])
+  appendText(a, 0, 'b')
+  withLoroUndoStep(a.editor, () => appendText(a, 0, 'c'))
+  withLoroUndoStep(a.editor, () => appendText(a, 0, 'd'))
+  appendText(a, 0, 'e')
+  appendText(a, 0, 'f')
+  for (const expected of ['abcd', 'abc', 'ab']) {
+    undo(a)
+    network.settle()
+    expect(blocks(a)).toEqual([expected])
+    expectConverged(network)
+  }
+  redo(a)
+  expect(blocks(a)).toEqual(['abc'])
 })

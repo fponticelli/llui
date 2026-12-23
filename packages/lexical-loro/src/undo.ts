@@ -178,6 +178,17 @@ function $restoreSelection(snapshot: SelectionSnapshot): boolean {
   return true
 }
 
+const boundaries = new WeakMap<LexicalEditor, <T>(edit: () => T) => T>()
+
+/**
+ * Isolate a single synchronous commit (e.g. a discrete Lexical update) from
+ * typing before and after it. Editors without a Loro undo owner run it directly.
+ */
+export function withLoroUndoStep<T>(editor: LexicalEditor, edit: () => T): T {
+  const run = boundaries.get(editor)
+  return run ? run(edit) : edit()
+}
+
 /**
  * Register Loro-backed undo/redo on an editor.
  *
@@ -198,6 +209,23 @@ export function registerLoroUndo(options: LoroUndoOptions, editor: LexicalEditor
     excludeOriginPrefixes: [...(options.excludeOriginPrefixes ?? [])],
   })
 
+  // Loro merges backwards. Keep merging off through the first ordinary
+  // commit after the command, then restore typing coalescence.
+  const interval = options.mergeInterval ?? DEFAULT_MERGE_INTERVAL
+  let isolated = false
+  let separateNext = false
+  boundaries.set(editor, (edit) => {
+    if (isolated || interval === 0) return edit()
+    isolated = true
+    manager.setMergeInterval(0)
+    try {
+      return edit()
+    } finally {
+      isolated = false
+      if (!separateNext) manager.setMergeInterval(interval)
+    }
+  })
+
   const pushStackState = (): void => {
     editor.dispatchCommand(CAN_UNDO_COMMAND, manager.canUndo())
     editor.dispatchCommand(CAN_REDO_COMMAND, manager.canRedo())
@@ -206,7 +234,14 @@ export function registerLoroUndo(options: LoroUndoOptions, editor: LexicalEditor
   // Every batch — local commit, remote import, or our own undo — can change what
   // is undoable, so the stack state is re-published on all of them rather than
   // only on the paths this module drives.
-  const unsubscribe = options.doc.subscribe(() => {
+  const unsubscribe = options.doc.subscribe((event) => {
+    if (event.by === 'local' && event.origin !== LORO_UNDO_ORIGIN) {
+      if (isolated) separateNext = true
+      else if (separateNext) {
+        separateNext = false
+        manager.setMergeInterval(interval)
+      }
+    }
     pushStackState()
   })
 
@@ -264,6 +299,7 @@ export function registerLoroUndo(options: LoroUndoOptions, editor: LexicalEditor
   return () => {
     disposeCommands()
     unsubscribe()
+    boundaries.delete(editor)
     manager.free()
   }
 }
