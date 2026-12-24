@@ -5,8 +5,8 @@
 import {
   button,
   div,
-  option,
-  select,
+  component,
+  island,
   span,
   text,
   tagSend,
@@ -15,6 +15,7 @@ import {
   type Send,
   type ReadSignal,
 } from '@llui/dom'
+import { select, type SelectMsg } from '@llui/components/select'
 import type { CommandItem } from '../plugins/types.js'
 import type { CollabStatus, EditorMsg, FormatState } from '../state.js'
 
@@ -85,14 +86,20 @@ const LINK_ICON =
 const IMAGE_ICON =
   '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="9.5" r="1.6"/><path d="m4 18 5-5 4 4 3-3 4 4"/></svg>'
 
+// Bundle toolbar paths so the controls also work in offline editors.
+const strokeIcon = (path: string) =>
+  `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${path}"/></svg>`
+
 /** Compact glyphs so the default toolbar reads as a real toolbar without icon
  * assets. SVG strings render as icons; everything else as text. Override via
  * `ToolbarOptions.glyphs`. */
 export const DEFAULT_GLYPHS: Readonly<Record<string, string>> = {
-  bold: 'B',
-  italic: 'I',
-  strikethrough: 'S',
-  code: '</>',
+  bold: strokeIcon('M6 4h8a4 4 0 0 1 0 8H6zm0 8h9a4 4 0 0 1 0 8H6z'),
+  italic: strokeIcon('M11 4h8M5 20h8M15 4 9 20'),
+  strikethrough: strokeIcon(
+    'M18 7c-1-5-12-5-12 0 0 2 2 3 4 4M3 12h18M15 13c6 2 3 8-3 7-3 0-5-1-6-3',
+  ),
+  code: strokeIcon('m7 7-5 5 5 5m10-10 5 5-5 5M14 4l-4 16'),
   link: LINK_ICON,
   image: IMAGE_ICON,
   hr: '—',
@@ -103,11 +110,11 @@ export const DEFAULT_GLYPHS: Readonly<Record<string, string>> = {
   h3: 'H3',
   quote: '❝',
   codeBlock: '{ }',
-  bulletList: '•',
-  numberList: '1.',
-  checkList: '☑',
-  undo: '↺',
-  redo: '↻',
+  bulletList: strokeIcon('M4 6h.5M4 12h.5M4 18h.5M9 6h12M9 12h12M9 18h12'),
+  numberList: strokeIcon('M3 5l2-1v5M3 15c1-2 4-1 3 1l-3 4h4M10 7h11M10 17h11'),
+  checkList: strokeIcon('m2 6 2 2 4-4m-6 12 2 2 4-4M11 7h10M11 17h10'),
+  undo: strokeIcon('M4 5v6h6M4 11l5-4a7 7 0 1 1 4 13h-3'),
+  redo: strokeIcon('M20 5v6h-6m6 0-5-4a7 7 0 1 0-4 13h3'),
 }
 
 const GROUP_ORDER = ['inline', 'block', 'list', 'insert', 'history']
@@ -139,7 +146,7 @@ export interface ToolbarOptions {
   groups?: readonly (readonly string[])[]
   /** Glyph overrides (id → text/emoji). Merged over {@link DEFAULT_GLYPHS}. */
   glyphs?: Readonly<Record<string, string>>
-  /** Render the `block` group as a `<select>` dropdown instead of buttons
+  /** Render the `block` group as an LLui dropdown instead of buttons
    * (default true). */
   blockSelect?: boolean
   /** Collaborative-session status. When supplied AND `enabled`, the toolbar
@@ -170,28 +177,51 @@ function presenceIndicator(collab: ReadSignal<CollabStatus>): Mountable {
   ])
 }
 
-/** Render the `block` group as a native `<select>` of block types. */
+let blockPickerId = 0
 function blockTypeSelect(
   format: ReadSignal<FormatState>,
-  send: Send<EditorMsg>,
-  blockItems: readonly CommandItem[],
+  run: Send<EditorMsg>,
+  items: readonly CommandItem[],
 ): Mountable {
-  return select(
-    {
-      'data-scope': 'md-toolbar',
-      'data-part': 'block-select',
-      'aria-label': 'Block type',
-      value: format.map((f) => blockItems.find((i) => i.isActive?.(f))?.id ?? ''),
-      onChange: (e: Event) => {
-        const id = (e.currentTarget as HTMLSelectElement).value
-        if (id) send({ type: 'runCommand', id })
+  const active = format.map((f) => items.find((i) => i.isActive?.(f)) ?? items[0]!)
+  return island({
+    props: active.map((item) => item.id),
+    onProps: (id: string): SelectMsg => ({ type: 'setValue', value: [id] }),
+    def: component<ReturnType<typeof select.init>, SelectMsg, { type: 'choose'; id: string }>({
+      name: 'MarkdownBlockPicker',
+      init: () => select.init({ items: items.map((i) => i.id), value: [active.peek().id] }),
+      update: (state, msg) => {
+        const next = select.update(state, msg)[0]
+        const id = next.value[0]
+        return id && (msg.type === 'selectOption' || msg.type === 'selectHighlighted')
+          ? [next, [{ type: 'choose', id }]]
+          : next
       },
-    },
-    [
-      option({ value: '', hidden: true }, [text('—')]),
-      ...blockItems.map((i) => option({ value: i.id }, [text(i.label)])),
-    ],
-  )
+      onEffect: ({ id }) => run({ type: 'runCommand', id }),
+      view: ({ state, send }) => {
+        const parts = select.connect(state, send, { id: 'md-block-' + ++blockPickerId })
+        return [
+          button({ ...parts.trigger, type: 'button', 'aria-label': 'Block type' }, [
+            text(
+              state.map((s) => items.find((i) => i.id === s.value[0])?.label ?? items[0]!.label),
+            ),
+            span({ 'aria-hidden': 'true' }, [unsafeHtml(strokeIcon('m6 9 6 6 6-6'))]),
+          ]),
+          select.overlay({
+            state,
+            send,
+            parts,
+            content: () => [
+              div(
+                parts.content,
+                items.map((i) => div(parts.item(i.id).item, [text(i.label)])),
+              ),
+            ],
+          }),
+        ]
+      },
+    }),
+  })
 }
 
 /** A ready-made grouped toolbar. Items not surfaced to `'toolbar'` are dropped. */
@@ -226,9 +256,14 @@ export function toolbar(opts: ToolbarOptions): Mountable {
           const item = byId.get(id)!
           const glyph = glyphs[id] ?? item.label
           const glyphNode = glyph.trimStart().startsWith('<svg') ? unsafeHtml(glyph) : text(glyph)
-          return button({ ...parts.item(id) }, [
-            span({ 'data-part': 'glyph', 'aria-hidden': 'true' }, [glyphNode]),
-          ])
+          return button(
+            {
+              ...parts.item(id),
+              class: 'btn btn-ghost btn-sm',
+              onMouseDown: (e) => e.preventDefault(),
+            },
+            [span({ 'data-part': 'glyph', 'aria-hidden': 'true' }, [glyphNode])],
+          )
         }),
       ),
     )

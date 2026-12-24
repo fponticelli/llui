@@ -11,6 +11,7 @@ pnpm add @llui/markdown-editor @llui/lexical @llui/components @llui/interactions
 ```ts
 import { mountApp } from '@llui/dom'
 import { markdownEditor } from '@llui/markdown-editor'
+import '@llui/components/styles/theme.css'
 import '@llui/markdown-editor/styles/editor.css'
 
 // `markdownEditor()` returns a component definition; mount it (or compose it).
@@ -18,11 +19,24 @@ mountApp(
   document.getElementById('editor')!,
   markdownEditor({
     defaultValue: '# Hello\n\nStart typing…',
-    toolbar: true,
+    toolbar: 'full',
+    ariaLabel: 'Description',
     onChange: (markdown) => console.log(markdown),
   }),
 )
 ```
+
+### Form fields and themes
+
+Use `toolbar: 'full'` (or `true`) for the block picker, inline formatting,
+lists and history. For replies and short notes, `toolbar: 'compact'` shows
+inline and list controls while the field has focus. Both modes inherit LLui
+theme tokens and work offline. The default without a toolbar is unchanged.
+
+Set `ariaLabel` to name the editable surface. Set `name` to include Markdown
+in FormData and reset an uncontrolled field with its form. The optional
+`maxLength` limits the serialized value at form submission, including Markdown
+syntax. Use `defaultValue` for initial content.
 
 ## Reading and writing the document
 

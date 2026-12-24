@@ -5,74 +5,84 @@
  *
  *   import '@llui/markdown-editor/styles/editor.css'
  */
-:root {
-  --md-bg: #0f1117;
-  --md-surface: #181b24;
-  --md-surface-2: #1f2330;
-  --md-border: #2b3040;
-  --md-text: #e6e8ee;
-  --md-muted: #9aa3b2;
-  --md-primary: #5b8cff;
-  --md-primary-soft: #2a3656;
-  --md-radius: 8px;
+:root,
+:where(.dark, .light, [data-theme]) {
+  --md-bg: var(--background, Canvas);
+  --md-surface: var(--background, Canvas);
+  --md-surface-2: var(--muted, color-mix(in srgb, CanvasText 5%, Canvas));
+  --md-border: var(--input, var(--border, color-mix(in srgb, CanvasText 20%, Canvas)));
+  --md-text: var(--foreground, CanvasText);
+  --md-muted: var(--muted-foreground, color-mix(in srgb, CanvasText 70%, Canvas));
+  --md-primary: var(--primary, CanvasText);
+  --md-primary-soft: var(--accent, color-mix(in srgb, CanvasText 12%, Canvas));
+  --md-radius: var(--radius, 0.5rem);
   --md-mono: ui-monospace, 'SF Mono', 'JetBrains Mono', Menlo, Consolas, monospace;
 }
 
 /* ── Editor surface (Lexical's contentEditable host) ──────────────────── */
-[data-lexical-editor] {
+[data-md-input] {
   position: relative;
   outline: none;
-  padding: 1.1rem 1.25rem;
+  padding: 0.75rem;
+  overflow-wrap: anywhere;
+  line-height: 1.5;
   min-height: 8rem;
   color: var(--md-text);
 }
-[data-lexical-editor] > * {
+[data-lexical-editor][data-md-input] > * {
+  color: var(--md-text);
   margin: 0 0 0.7rem;
 }
-[data-lexical-editor][data-empty='true']::before {
+[data-md-input][data-empty='true']::before {
   content: attr(data-placeholder);
   position: absolute;
-  top: 1.1rem;
-  left: 1.25rem;
+  top: 0.75rem;
+  left: 0.75rem;
   color: var(--md-muted);
   pointer-events: none;
 }
-[data-lexical-editor] h1 {
+[data-md-input] h1 {
   font-size: 1.6rem;
   letter-spacing: -0.02em;
 }
-[data-lexical-editor] h2 {
+[data-md-input] h2 {
   font-size: 1.3rem;
 }
-[data-lexical-editor] h3 {
+[data-md-input] h3 {
   font-size: 1.1rem;
 }
-[data-lexical-editor] blockquote {
+[data-md-input] blockquote {
   border-left: 3px solid var(--md-primary);
   margin-inline: 0;
   padding-left: 0.9rem;
   color: var(--md-muted);
 }
-[data-lexical-editor] ul,
-[data-lexical-editor] ol {
+[data-md-input] ul {
+  list-style: disc;
+}
+[data-md-input] ol {
+  list-style: decimal;
+}
+[data-md-input] ul,
+[data-md-input] ol {
   padding-left: 1.4rem;
 }
-[data-lexical-editor] a {
+[data-md-input] a {
   color: var(--md-primary);
   text-decoration: none;
   border-bottom: 1px solid var(--md-primary-soft);
   cursor: pointer;
 }
-[data-lexical-editor] a:hover {
+[data-md-input] a:hover {
   border-bottom-color: var(--md-primary);
 }
-[data-lexical-editor] code[data-lexical-text='true'] {
+[data-md-input] code[data-lexical-text='true'] {
   background: var(--md-surface-2);
   padding: 0.1em 0.35em;
   border-radius: 5px;
   font-family: var(--md-mono);
 }
-[data-lexical-editor] code:not([data-lexical-text='true']) {
+[data-md-input] code:not([data-lexical-text='true']) {
   display: block;
   white-space: pre;
   background: var(--md-bg);
@@ -86,19 +96,19 @@
 
 /* Text-decoration formats Lexical renders as a bare <span> (no semantic tag):
  * the runtime tags them with the default theme classes — see src/theme.ts. */
-[data-lexical-editor] .md-strikethrough {
+[data-md-input] .md-strikethrough {
   text-decoration: line-through;
 }
 
 /* Task-list items (li[role="checkbox"]) with a clickable checkbox. */
-[data-lexical-editor] li[role='checkbox'] {
+[data-md-input] li[role='checkbox'] {
   position: relative;
   list-style: none;
   margin-left: -0.4rem;
   padding-left: 1.5rem;
   outline: none;
 }
-[data-lexical-editor] li[role='checkbox']::before {
+[data-md-input] li[role='checkbox']::before {
   content: '';
   position: absolute;
   left: 0;
@@ -109,22 +119,22 @@
   border-radius: 3px;
   cursor: pointer;
 }
-[data-lexical-editor] li[role='checkbox'][aria-checked='true'] {
+[data-md-input] li[role='checkbox'][aria-checked='true'] {
   color: var(--md-muted);
   text-decoration: line-through;
 }
-[data-lexical-editor] li[role='checkbox'][aria-checked='true']::before {
+[data-md-input] li[role='checkbox'][aria-checked='true']::before {
   background: var(--md-primary);
   border-color: var(--md-primary);
 }
-[data-lexical-editor] li[role='checkbox'][aria-checked='true']::after {
+[data-md-input] li[role='checkbox'][aria-checked='true']::after {
   content: '';
   position: absolute;
   left: 0.34rem;
   top: 0.3em;
   width: 0.28rem;
   height: 0.55rem;
-  border: solid #fff;
+  border: solid var(--primary-foreground, Canvas);
   border-width: 0 2px 2px 0;
   transform: rotate(45deg);
   cursor: pointer;
@@ -135,52 +145,61 @@
   display: flex;
   flex-direction: column;
   background: var(--md-surface);
+  color: var(--md-text);
+  min-width: 0;
+  border: 1px solid var(--md-border);
+  border-radius: var(--md-radius);
+  font-size: 0.875rem;
+  font-weight: 400;
+}
+[data-scope='md-editor'][data-part='root']:focus-within {
+  outline: 2px solid var(--ring, var(--md-muted));
+  outline-offset: 1px;
+}
+[data-md-input] > :last-child {
+  margin-bottom: 0;
+}
+[data-mode='compact'] > [data-part='surface'] > [data-md-input] {
+  min-height: 2.8rem;
 }
 [data-scope='md-toolbar'][data-part='root'] {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.5rem;
-  padding: 0.5rem 0.6rem;
+  align-items: center;
+  gap: 0.375rem;
+  padding: 0.375rem;
   border-bottom: 1px solid var(--md-border);
   background: var(--md-surface-2);
-  position: sticky;
-  top: 0;
-  z-index: 1;
+  border-radius: var(--md-radius) var(--md-radius) 0 0;
+}
+[data-mode='compact'] > [data-scope='md-toolbar'] {
+  border-radius: 0 0 var(--md-radius) var(--md-radius);
+  border-top: 1px solid var(--md-border);
+  border-bottom: 0;
+}
+/* Keep buttons below the editor stationary between pointerdown and click. */
+[data-mode='compact']:not(:focus-within) > [data-scope='md-toolbar'] {
+  visibility: hidden;
 }
 [data-scope='md-toolbar'][data-part='group'] {
   display: flex;
   align-items: center;
-  gap: 0.15rem;
-  padding-right: 0.5rem;
-  border-right: 1px solid var(--md-border);
+  gap: 0.125rem;
 }
-[data-scope='md-toolbar'][data-part='group']:last-child {
-  border-right: none;
-  padding-right: 0;
+[data-scope='md-toolbar'][data-part='group'] + [data-part='group'] {
+  border-inline-start: 1px solid var(--md-border);
+  padding-inline-start: 0.375rem;
 }
-[data-scope='md-toolbar'] [data-part='item'] {
-  font: inherit;
-  font-size: 0.85rem;
-  min-width: 2rem;
-  height: 2rem;
-  padding: 0 0.4rem;
+[data-scope='md-toolbar'][data-part='item'] {
+  min-width: 1.875rem;
+  height: 1.875rem;
+  padding: 0 0.375rem;
   color: var(--md-text);
-  background: transparent;
-  border: 1px solid transparent;
-  border-radius: 6px;
   cursor: pointer;
 }
-[data-scope='md-toolbar'] [data-part='item']:hover {
-  background: var(--md-surface);
-}
-[data-scope='md-toolbar'] [data-part='item'][data-active] {
-  background: var(--md-primary-soft);
-  color: #fff;
-  border-color: var(--md-primary);
-}
-[data-scope='md-toolbar'] [data-part='item']:disabled {
-  opacity: 0.4;
-  cursor: default;
+[data-scope='md-toolbar'][data-part='item'][data-active] {
+  background: var(--md-primary);
+  color: var(--primary-foreground, Canvas);
 }
 [data-scope='md-toolbar'][data-part='presence'] {
   display: flex;
@@ -207,26 +226,14 @@
 [data-scope='md-toolbar'] [data-part='presence-status'][data-status='offline'] {
   background: #9ca3af;
 }
-[data-scope='md-toolbar'] [data-part='block-select'] {
-  font: inherit;
-  font-size: 0.85rem;
-  height: 2rem;
-  padding: 0 0.4rem;
-  color: var(--md-text);
-  background: var(--md-surface);
-  border: 1px solid var(--md-border);
-  border-radius: 6px;
-  cursor: pointer;
-}
-[data-part='glyph'] {
+[data-scope='md-toolbar'] [data-part='glyph'] {
   display: inline-flex;
   align-items: center;
   font-weight: 600;
 }
-[data-part='glyph'] svg {
-  display: block;
+[data-scope='md-toolbar'] [data-scope='select'][data-part='trigger'] {
+  min-width: 7rem;
 }
-
 /* ── Callout decorator ────────────────────────────────────────────────── */
 [data-scope='md-callout'][data-part='root'] {
   display: flex;
@@ -318,21 +325,21 @@
 }
 
 /* ── Tables ───────────────────────────────────────────────────────────── */
-[data-lexical-editor] table {
+[data-md-input] table {
   border-collapse: collapse;
   margin: 0.6rem 0;
   width: 100%;
   font-size: 0.9rem;
 }
-[data-lexical-editor] th,
-[data-lexical-editor] td {
+[data-md-input] th,
+[data-md-input] td {
   border: 1px solid var(--md-border);
   padding: 0.4rem 0.6rem;
   text-align: left;
   vertical-align: top;
   min-width: 4rem;
 }
-[data-lexical-editor] th {
+[data-md-input] th {
   background: var(--md-surface-2);
   font-weight: 600;
 }
@@ -619,7 +626,7 @@
 }
 [data-scope='md-floating'][data-part='item'][data-active] {
   background: var(--md-primary-soft);
-  color: #fff;
+  color: var(--md-text);
 }
 
 /* ── Link dialog ──────────────────────────────────────────────────────── */
@@ -628,13 +635,13 @@
  * At the old 50/51 the backdrop and box rendered UNDER the floating selection
  * toolbar (z 62), so opening the link editor while the toolbar was up left the
  * dialog stuck behind it. 70/71 is the modal tier: strictly above the overlays. */
-[data-scope='dialog'][data-part='backdrop'] {
+[data-scope='dialog'][data-part='backdrop']:has(+ [data-part='positioner'] [data-md-link='box']) {
   position: fixed;
   inset: 0;
   background: rgba(8, 10, 16, 0.6);
   z-index: 70;
 }
-[data-scope='dialog'][data-part='positioner'] {
+[data-scope='dialog'][data-part='positioner']:has([data-md-link='box']) {
   position: fixed;
   inset: 0;
   display: grid;
@@ -692,6 +699,6 @@
 }
 [data-md-link='apply'] {
   background: var(--md-primary);
-  color: #fff;
+  color: var(--primary-foreground, Canvas);
   border-color: var(--md-primary);
 }

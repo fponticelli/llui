@@ -42,12 +42,14 @@ describe('toolbar surface', () => {
     const root = container.querySelector('[data-scope="md-toolbar"][data-part="root"]')
     expect(root).not.toBeNull()
     expect(container.querySelector('[data-id="bold"]')).not.toBeNull()
-    expect(container.querySelector('[data-id="bulletList"]')).not.toBeNull()
-    // Block types are presented as a <select>, not individual buttons.
-    const select = container.querySelector<HTMLSelectElement>('[data-part="block-select"]')
-    expect(select).not.toBeNull()
-    expect(container.querySelector('[data-id="h1"]')).toBeNull()
-    expect([...select!.options].map((o) => o.value)).toContain('h1')
+    expect(container.querySelector('[data-id="bulletList"] svg')).not.toBeNull()
+    const trigger = container.querySelector<HTMLButtonElement>(
+      '[data-scope="select"][role="combobox"]',
+    )
+    expect(trigger?.getAttribute('aria-label')).toBe('Block type')
+    expect(container.querySelector('select')).toBeNull()
+    trigger!.click()
+    expect(document.querySelectorAll('[role="option"]').length).toBeGreaterThan(1)
     expect(container.querySelectorAll('[data-part="group"]').length).toBeGreaterThan(1)
   })
 
@@ -100,4 +102,68 @@ describe('toolbar surface', () => {
     expect(boldBtn.hasAttribute('data-active')).toBe(true)
     expect(boldBtn.getAttribute('aria-pressed')).toBe('true')
   })
+})
+
+it('compact uses a named Markdown surface and a short inline toolbar', () => {
+  app = mountApp(container, markdownEditor({ toolbar: 'compact', ariaLabel: 'Reply' }))
+  expect(
+    container.querySelector('[data-mode="compact"] [data-md-input]')?.getAttribute('aria-label'),
+  ).toBe('Reply')
+  expect(container.querySelector('[data-id="bold"]')).not.toBeNull()
+  expect(container.querySelector('[data-id="bulletList"] svg')).not.toBeNull()
+  expect(container.querySelector('[data-id="undo"],[role="combobox"]')).toBeNull()
+})
+it('resets named Markdown fields with their parent form', async () => {
+  const form = document.createElement('form')
+  document.body.appendChild(form)
+  form.appendChild(container)
+  let editor!: LexicalEditor
+  app = mountApp(
+    container,
+    markdownEditor({
+      toolbar: 'compact',
+      name: 'reply',
+      defaultValue: 'seed',
+      onReady: (e) => {
+        editor = e
+      },
+    }),
+  )
+  selectAll(editor)
+  await wait(0)
+  expect(new FormData(form).get('reply')).toBe('hello')
+  form.reset()
+  await wait(0)
+  expect(new FormData(form).get('reply')).toBe('seed')
+  expect(editor.getRootElement()?.textContent).toBe('seed')
+})
+it('rejects a form submission that exceeds the Markdown limit', () => {
+  const form = document.createElement('form')
+  document.body.appendChild(form)
+  form.appendChild(container)
+  app = mountApp(
+    container,
+    markdownEditor({ toolbar: 'compact', name: 'notes', defaultValue: 'too long', maxLength: 4 }),
+  )
+  expect(form.dispatchEvent(new Event('submit', { cancelable: true }))).toBe(false)
+  expect(container.textContent).toContain('4 characters')
+})
+it('submits the last edit even before the pending Markdown notification', () => {
+  const form = document.createElement('form')
+  document.body.appendChild(form)
+  form.appendChild(container)
+  let editor!: LexicalEditor
+  app = mountApp(
+    container,
+    markdownEditor({
+      toolbar: 'full',
+      name: 'notes',
+      onReady: (e) => {
+        editor = e
+      },
+    }),
+  )
+  selectAll(editor)
+  form.dispatchEvent(new Event('submit', { cancelable: true }))
+  expect(new FormData(form).get('notes')).toBe('hello')
 })

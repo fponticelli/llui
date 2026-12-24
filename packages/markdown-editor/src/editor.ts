@@ -19,6 +19,10 @@ import {
 } from '@lexical/markdown'
 import {
   component,
+  show,
+  text,
+  input,
+  onMount,
   div,
   type Renderable,
   type ReadSignal,
@@ -80,7 +84,13 @@ export interface EditorConfig {
   /** Receives the live Lexical editor at mount (imperative access, collab hooks). */
   onReady?: (editor: LexicalEditor) => void
   /** Render the built-in toolbar above the editor. Default false (minimal). */
-  toolbar?: boolean
+  toolbar?: boolean | 'full' | 'compact'
+  /** Accessible name of the editable surface. */
+  ariaLabel?: string
+  /** Include the Markdown value in form submissions and follow form resets. */
+  name?: string
+  /** Maximum serialized Markdown length for a named form field. */
+  maxLength?: number
   /** Convert plain-text Markdown to rich content on paste. Default true.
    * Pastes that carry `text/html` are always left to Lexical's HTML import,
    * regardless of this flag. Set false to paste Markdown as literal text. */
@@ -319,6 +329,7 @@ export function markdownEditor(
         })
       : null
 
+    let pendingFieldEdit = false
     const host = lexicalForeign<EditorOutMsg>({
       namespace: config.namespace ?? 'llui-markdown',
       theme: mergeTheme(config.theme),
@@ -349,9 +360,11 @@ export function markdownEditor(
       defaultValue: collabBinding || config.value ? undefined : (config.defaultValue ?? ''),
       ...(config.value && !collabBinding ? { value: config.value } : {}),
       readonly: state.at('readonly'),
-      ...(config.changeDebounceMs !== undefined
-        ? { changeDebounceMs: config.changeDebounceMs }
-        : {}),
+      ...(config.name
+        ? { changeDebounceMs: 0 }
+        : config.changeDebounceMs !== undefined
+          ? { changeDebounceMs: config.changeDebounceMs }
+          : {}),
       register: (editor) => {
         const disposers = [
           // Hand this mount's plugins the one gate their key handlers may claim
@@ -369,6 +382,12 @@ export function markdownEditor(
           // shortcut. Image src is enforced in the image transformer.
           registerLinkSanitizer(editor),
         ]
+        if (config.name && !config.value)
+          disposers.push(
+            editor.registerUpdateListener(({ dirtyElements, dirtyLeaves }) => {
+              if (dirtyElements.size || dirtyLeaves.size) pendingFieldEdit = true
+            }),
+          )
         if (config.pasteMarkdown !== false)
           disposers.push(registerMarkdownPaste(editor, transformers))
         if (decorators.length > 0) disposers.push(registerDecoratorBridges(editor, decorators))
@@ -384,6 +403,11 @@ export function markdownEditor(
       onReady: (editor, controller) => {
         mount.editor = editor
         mount.controller = controller
+        const el = editor.getRootElement()
+        el?.setAttribute('data-md-input', '')
+        el?.setAttribute('role', 'textbox')
+        el?.setAttribute('aria-multiline', 'true')
+        if (config.ariaLabel) el?.setAttribute('aria-label', config.ariaLabel)
         if (config.placeholder) {
           editor.getRootElement()?.setAttribute('data-placeholder', config.placeholder)
         }
@@ -396,6 +420,7 @@ export function markdownEditor(
         // through `send` would lose the last debounce window of typing on unmount.
         // No dedupe here: the seam only calls this when the serialized document
         // actually moved, so a second opinion could only ever be a wrong one.
+        pendingFieldEdit = false
         config.onChange?.(value)
         // Mirror into TEA state (value/dirty) while the loop is alive; dropped
         // silently after dispose, which is fine — the consumer was already told.
@@ -422,12 +447,77 @@ export function markdownEditor(
       return Array.isArray(rendered) ? rendered : [rendered]
     })
 
-    if (!config.toolbar) return [host, ...pluginViews]
+    const fieldValue = config.value ?? state.at('value')
+    const overLimit = fieldValue.map(
+      (value) => config.maxLength !== undefined && value.length > config.maxLength,
+    )
+    const formControls = config.name
+      ? [
+          input({ type: 'hidden', name: config.name, value: fieldValue }),
+          show(overLimit, () => [
+            div({ role: 'alert' }, [
+              text(
+                'Use at most ' + config.maxLength + ' characters, including Markdown formatting.',
+              ),
+            ]),
+          ]),
+          onMount((root) => {
+            const form = root.closest('form')
+            const reset = () => {
+              const value = config.value?.peek() ?? seedValue
+              mount.controller?.applyValue(value)
+              pendingFieldEdit = false
+              send({ type: 'markdownChanged', value })
+            }
+            const validate = (event: Event) => {
+              // A zero-delay change is still a timer. Drain pending Lexical
+              // writes before the form handler reads or validates this field.
+              mount.editor?.read(() => {
+                if (!pendingFieldEdit) return
+                const value = $convertToMarkdownString(transformers)
+                pendingFieldEdit = false
+                send({ type: 'markdownChanged', value })
+              })
+              if (!overLimit.peek()) return
+              event.preventDefault()
+              event.stopImmediatePropagation()
+              mount.editor?.focus()
+            }
+            form?.addEventListener('submit', validate, true)
+            form?.addEventListener('reset', reset)
+            return () => {
+              form?.removeEventListener('submit', validate, true)
+              form?.removeEventListener('reset', reset)
+            }
+          }),
+        ]
+      : []
+    if (!config.toolbar) return [host, ...formControls, ...pluginViews]
+    const compact = config.toolbar === 'compact'
+    const tools = renderToolbar({
+      format: state.at('format'),
+      send,
+      items,
+      collab: state.at('collab'),
+      ...(compact
+        ? {
+            groups: [
+              ['bold', 'italic', 'strikethrough', 'code', 'link'],
+              ['bulletList', 'numberList'],
+            ],
+          }
+        : {}),
+    })
+    const surface = div({ 'data-scope': 'md-editor', 'data-part': 'surface' }, [host])
     return [
-      div({ 'data-scope': 'md-editor', 'data-part': 'root' }, [
-        renderToolbar({ format: state.at('format'), send, items, collab: state.at('collab') }),
-        div({ 'data-scope': 'md-editor', 'data-part': 'surface' }, [host]),
-      ]),
+      div(
+        {
+          'data-scope': 'md-editor',
+          'data-part': 'root',
+          'data-mode': compact ? 'compact' : 'full',
+        },
+        [...(compact ? [surface, tools] : [tools, surface]), ...formControls],
+      ),
       ...pluginViews,
     ]
   }
