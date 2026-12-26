@@ -343,6 +343,18 @@
       "types": "./dist/components/chart.d.ts",
       "import": "./dist/components/chart.js"
     },
+    "./code-editor": {
+      "types": "./dist/code-editor.d.ts",
+      "import": "./dist/code-editor.js"
+    },
+    "./source-preview": {
+      "types": "./dist/source-preview.d.ts",
+      "import": "./dist/source-preview.js"
+    },
+    "./icon-picker": {
+      "types": "./dist/icon-picker.d.ts",
+      "import": "./dist/icon-picker.js"
+    },
     "./icon": {
       "types": "./dist/icon.d.ts",
       "import": "./dist/icon.js"
@@ -373,7 +385,14 @@
     "./dist/styles/*.css"
   ],
   "dependencies": {
-    "@standard-schema/spec": "^1.0.0"
+    "@codemirror/autocomplete": "^6.20.4",
+    "@codemirror/language": "^6.13.1",
+    "@codemirror/lint": "^6.9.8",
+    "@codemirror/search": "^6.7.3",
+    "@codemirror/state": "^6.7.6",
+    "@codemirror/view": "^6.44.5",
+    "@standard-schema/spec": "^1.0.0",
+    "codemirror": "^6.0.2"
   },
   "description": "Headless UI component machines for LLui — accordion, dialog, tabs, select, tree-view, timer, tour, and more",
   "keywords": [

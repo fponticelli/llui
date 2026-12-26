@@ -48,7 +48,9 @@ import {
 
 /** Where glyphs are fetched from. Point this at a self-hosted Iconify to drop
  *  the third-party CDN; the path shape is identical. */
-export const iconConfig = { api: 'https://api.iconify.design' }
+export const iconConfig: { api: string; localSets?: Record<string, string> } = {
+  api: 'https://api.iconify.design',
+}
 
 const SVG_NS = 'http://www.w3.org/2000/svg'
 
@@ -155,26 +157,61 @@ export function loadIcon(name: string): Promise<IconData | null> {
   return promise
 }
 
+interface IconAlias {
+  parent: string
+  hFlip?: boolean
+  vFlip?: boolean
+  rotate?: number
+}
+
+function applyAlias(data: IconData, alias: IconAlias): IconData {
+  const { width: w, height: h, body } = data
+  const transforms = []
+  if (alias.hFlip) transforms.push(`translate(${w} 0) scale(-1 1)`)
+  if (alias.vFlip) transforms.push(`translate(0 ${h}) scale(1 -1)`)
+  const turns = (alias.rotate ?? 0) % 4
+  if (turns === 1) transforms.unshift(`translate(${h} 0) rotate(90)`)
+  if (turns === 2) transforms.unshift(`translate(${w} ${h}) rotate(180)`)
+  if (turns === 3) transforms.unshift(`translate(0 ${w}) rotate(270)`)
+  if (!transforms.length) return data
+  return {
+    body: `<g transform="${transforms.join(' ')}">${body}</g>`,
+    width: turns % 2 ? h : w,
+    height: turns % 2 ? w : h,
+  }
+}
+
 async function flush(prefix: string): Promise<void> {
   const batch = pending.get(prefix)
   if (batch === undefined) return
   pending.delete(prefix)
   const names = [...batch.keys()]
   try {
-    const url = `${iconConfig.api}/${encodeURIComponent(prefix)}.json?icons=${names
-      .map(encodeURIComponent)
-      .join(',')}`
+    const url =
+      iconConfig.localSets?.[prefix] ??
+      `${iconConfig.api}/${encodeURIComponent(prefix)}.json?icons=${names
+        .map(encodeURIComponent)
+        .join(',')}`
     const response = await fetch(url)
     if (!response.ok) throw new Error(`HTTP ${response.status}`)
     const payload = (await response.json()) as {
       width?: number
       height?: number
+      aliases?: Record<string, IconAlias>
       icons?: Record<string, { body?: string; width?: number; height?: number }>
     }
     const setWidth = typeof payload.width === 'number' ? payload.width : 24
     const setHeight = typeof payload.height === 'number' ? payload.height : 24
     for (const [name, resolve] of batch) {
-      const entry = payload.icons?.[name]
+      const chain: IconAlias[] = []
+      let key = name
+      while (!payload.icons?.[key]) {
+        const alias = payload.aliases?.[key]
+        if (typeof alias?.parent !== 'string' || chain.includes(alias)) break
+        chain.push(alias)
+        key = alias.parent
+      }
+      const entry = payload.icons?.[key]
       if (entry === undefined || typeof entry.body !== 'string') {
         // A typo resolves to an empty box, which is indistinguishable from a
         // network failure by looking at it — say so once, or a misspelled glyph
@@ -185,11 +222,13 @@ async function flush(prefix: string): Promise<void> {
         resolve(null)
         continue
       }
-      resolve({
-        body: entry.body,
-        width: typeof entry.width === 'number' ? entry.width : setWidth,
-        height: typeof entry.height === 'number' ? entry.height : setHeight,
-      })
+      resolve(
+        chain.reduceRight<IconData>(applyAlias, {
+          body: entry.body,
+          width: typeof entry.width === 'number' ? entry.width : setWidth,
+          height: typeof entry.height === 'number' ? entry.height : setHeight,
+        }),
+      )
     }
   } catch (error) {
     console.warn(`[icon] could not load "${prefix}" from ${iconConfig.api}:`, error)

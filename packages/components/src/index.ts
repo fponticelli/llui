@@ -17,3 +17,7 @@ export {
   type CodeGutter,
   type CodeAction,
 } from './code-lines.js'
+
+export { iconPicker, searchIcons, type IconPickerOptions } from './icon-picker.js'
+export { sourcePreview, type SourcePreviewOptions } from './source-preview.js'
+export { codeEditor, type CodeEditorOptions } from './code-editor.js'

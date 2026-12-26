@@ -419,3 +419,21 @@ describe('icon — the response is untrusted markup', () => {
     expect(el.children).toHaveLength(0)
   })
 })
+
+it('resolves renamed glyphs and transformed aliases with their parent dimensions', async () => {
+  fetchMock.mockResolvedValue(
+    ok({
+      ...lucide({ 'triangle-exclamation-point': { body: CHECK_BODY, width: 32 } }),
+      aliases: {
+        'triangle-alert': { parent: 'triangle-exclamation-point' },
+        'other-alert': { parent: 'triangle-alert', hFlip: true },
+      },
+    }),
+  )
+  const [original, flipped] = await Promise.all([
+    loadIcon('lucide:triangle-alert'),
+    loadIcon('lucide:other-alert'),
+  ])
+  expect(original).toEqual({ body: CHECK_BODY, width: 32, height: 24 })
+  expect(flipped?.body).toContain('scale(-1 1)')
+})

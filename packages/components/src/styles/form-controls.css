@@ -974,3 +974,33 @@ textarea[data-scope='form-field'][data-part='control'] {
     border-color: Mark;
   }
 }
+
+[data-scope='icon-picker'][data-part='root'] {
+  display: grid;
+  gap: var(--llui-space-2);
+  min-width: 0;
+}
+[data-scope='icon-picker'] > [data-part='selection'] {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  overflow-wrap: anywhere;
+}
+[data-scope='icon-picker'] > [data-part='selection'] > :first-child {
+  margin-inline-end: auto;
+  font-weight: 500;
+}
+[data-scope='icon-picker'] > [role='status']:empty {
+  display: none;
+}
+[data-scope='icon-picker'] > [data-part='results'] {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(2.25rem, 1fr));
+  max-height: 10rem;
+  overflow: auto;
+  gap: 0.25rem;
+}
+[data-scope='icon-picker'] > [data-part='results'] > [aria-pressed='true'] {
+  background: var(--muted);
+  box-shadow: inset 0 0 0 1px var(--foreground);
+}
